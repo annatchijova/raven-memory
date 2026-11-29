@@ -1,8 +1,24 @@
+[English](README.md) · [Español](README_ES.md) · [Technical README](README_TECHNICAL.md)
+
 <p align="center">
   <img src="screens/logo.png" alt="raven-memory logo" width="480"/>
 </p>
 
 # raven-memory
+
+## Clone and try it
+
+You need Git and Python 3.10 or newer. The installer creates a virtual environment and installs the required packages.
+
+```bash
+git clone https://github.com/annatchijova/raven-memory.git
+cd raven-memory
+bash install.sh
+source .venv/bin/activate
+python run_all.py
+```
+
+Run `python run_all.py --demo` to open the local demo at `http://localhost:7860`. No API key is needed for offline use; offline embeddings have limited semantic quality. See the [technical guide](README_TECHNICAL.md) for the architecture, evidence, and operating details.
 
 
 **[Live demo & architecture → raven-memory.vercel.app](https://raven-memory.vercel.app)**
