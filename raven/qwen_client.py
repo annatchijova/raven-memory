@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-RAVEN-MEMORY — Qwen Client & Agent Orchestrator
-Dual embedding provider (local sentence-transformers or Qwen API)
-+ LLM orchestration through Qwen Cloud.
+RAVEN-MEMORY — provider adapters & agent orchestrator
 
-Set DASHSCOPE_API_KEY to enable Qwen Cloud.
-Without it the system runs fully offline with deterministic embeddings.
+The memory engine has no LLM dependency. This module supplies optional adapters
+for Qwen, Claude (Anthropic), and Codex/OpenAI-compatible chat APIs. Embeddings
+remain a separate concern: local sentence-transformers or a configured
+embedding endpoint, with deterministic offline fallback.
 
 Authors: Anna Tchijova + Claude (VIGÍA AI Collective)
 License: Apache 2.0
@@ -57,6 +57,26 @@ class QwenConfig:
     max_tokens: int = 1024
     temperature: float = 0.7
     request_timeout: int = 30
+    # Generic chat selection. Keep the class name as a compatibility alias for
+    # existing callers; new code should set provider explicitly.
+    provider: str = field(default_factory=lambda: os.environ.get("RAVEN_LLM_PROVIDER", "offline"))
+    anthropic_api_key: str = field(default_factory=lambda: os.environ.get("ANTHROPIC_API_KEY", ""))
+    codex_api_key: str = field(
+        default_factory=lambda: os.environ.get("CODEX_API_KEY", "")
+        or os.environ.get("OPENAI_API_KEY", "")
+    )
+    anthropic_base_url: str = field(
+        default_factory=lambda: os.environ.get("ANTHROPIC_BASE_URL", "https://api.anthropic.com")
+    )
+    codex_base_url: str = field(
+        default_factory=lambda: os.environ.get("CODEX_BASE_URL", "https://api.openai.com/v1")
+    )
+    claude_model: str = field(
+        default_factory=lambda: os.environ.get("RAVEN_CLAUDE_MODEL", "claude-sonnet-4-0")
+    )
+    codex_model: str = field(
+        default_factory=lambda: os.environ.get("RAVEN_CODEX_MODEL", "gpt-5")
+    )
 
 
 # ============================================================
@@ -250,8 +270,22 @@ class EmbeddingProvider:
 # QWEN LLM CLIENT
 # ============================================================
 
-class QwenLLMClient:
-    """Thin wrapper around Qwen Cloud Chat Completions API."""
+class LLMClient:
+    """Small common contract implemented by each optional chat provider."""
+
+    provider_name = "offline"
+
+    def complete(
+        self,
+        user_text: str,
+        context_block: str,
+        conversation_history: Optional[List[Dict]] = None,
+    ) -> str:
+        raise NotImplementedError
+
+
+class OpenAICompatibleLLMClient(LLMClient):
+    """Chat-completions adapter for Qwen and Codex/OpenAI-compatible APIs."""
 
     SYSTEM_PROMPT = """You are a memory-augmented AI assistant backed by raven-memory —
 a stateful, graph-based memory field with ternary states and neighbourhood activation.
@@ -267,8 +301,9 @@ Memory state legend:
   [NEUTRAL]    ×1.0 — standard memory
 """
 
-    def __init__(self, config: QwenConfig):
+    def __init__(self, config: QwenConfig, provider_name: str = "qwen_api"):
         self.config = config
+        self.provider_name = provider_name
 
     def complete(
         self,
@@ -315,17 +350,87 @@ Memory state legend:
             resp.raise_for_status()
             return resp.json()["choices"][0]["message"]["content"]
         except Exception as e:
-            logger.error(f"Qwen LLM API error: {e}")
+            logger.error(f"{self.provider_name} LLM API error: {e}")
             return self._offline_response(user_text, context_block)
 
     @staticmethod
     def _offline_response(user_text: str, context: str) -> str:
         preview = context[:300].replace("\n", " ") if context else "no memories"
         return (
-            f"[OFFLINE MODE — set DASHSCOPE_API_KEY for Qwen responses]\n\n"
+            f"[OFFLINE MODE — configure RAVEN_LLM_PROVIDER for a hosted response]\n\n"
             f"Query: {user_text}\n\n"
             f"Memory context available:\n{preview}…"
         )
+
+
+class AnthropicLLMClient(LLMClient):
+    """Native Anthropic Messages adapter for Claude."""
+
+    provider_name = "claude"
+    SYSTEM_PROMPT = OpenAICompatibleLLMClient.SYSTEM_PROMPT
+
+    def __init__(self, config: QwenConfig):
+        self.config = config
+
+    def complete(self, user_text: str, context_block: str,
+                 conversation_history: Optional[List[Dict]] = None) -> str:
+        messages = [
+            {"role": m["role"], "content": m["content"]}
+            for m in (conversation_history or [])
+            if isinstance(m, dict) and m.get("role") in ("user", "assistant")
+            and isinstance(m.get("content"), str)
+        ]
+        content = f"{context_block}\n\nUser: {user_text}" if context_block else user_text
+        messages.append({"role": "user", "content": content})
+        if not self.config.anthropic_api_key:
+            return OpenAICompatibleLLMClient._offline_response(user_text, context_block)
+        try:
+            import requests  # type: ignore
+            resp = requests.post(
+                f"{self.config.anthropic_base_url.rstrip('/')}/v1/messages",
+                headers={
+                    "x-api-key": self.config.anthropic_api_key,
+                    "anthropic-version": "2023-06-01",
+                    "content-type": "application/json",
+                },
+                json={
+                    "model": self.config.claude_model,
+                    "system": self.SYSTEM_PROMPT,
+                    "messages": messages,
+                    "max_tokens": self.config.max_tokens,
+                    "temperature": self.config.temperature,
+                },
+                timeout=self.config.request_timeout,
+            )
+            resp.raise_for_status()
+            blocks = resp.json().get("content", [])
+            text = "".join(b.get("text", "") for b in blocks if b.get("type") == "text")
+            if not text:
+                raise ValueError("Claude response contained no text block")
+            return text
+        except Exception as e:
+            logger.error(f"Claude LLM API error: {e}")
+            return OpenAICompatibleLLMClient._offline_response(user_text, context_block)
+
+
+def build_llm_client(config: QwenConfig) -> LLMClient:
+    """Select a chat adapter without changing the deterministic memory core."""
+    provider = (config.provider or "offline").strip().lower()
+    if provider in ("claude", "anthropic"):
+        return AnthropicLLMClient(config)
+    if provider in ("codex", "openai", "openai_compatible"):
+        cfg = QwenConfig(**{**config.__dict__, "api_key": config.codex_api_key,
+                            "base_url": config.codex_base_url,
+                            "model": config.codex_model})
+        return OpenAICompatibleLLMClient(cfg, provider_name="codex")
+    if provider in ("qwen", "qwen_api"):
+        return OpenAICompatibleLLMClient(config, provider_name="qwen_api")
+    return OpenAICompatibleLLMClient(QwenConfig(**{**config.__dict__, "api_key": ""}),
+                                    provider_name="offline")
+
+
+# Backwards-compatible name for integrations that imported the old adapter.
+QwenLLMClient = OpenAICompatibleLLMClient
 
 
 # ============================================================
@@ -366,7 +471,7 @@ class MemoryAgentOrchestrator:
         self.engine = engine
         self.config = config
         self.embedder = EmbeddingProvider(config)
-        self.llm = QwenLLMClient(config)
+        self.llm = build_llm_client(config)
         self._sessions: Dict[str, _SessionState] = {}
         self._sessions_lock = threading.Lock()
 
@@ -473,6 +578,12 @@ class MemoryAgentOrchestrator:
         ]
 
         return {
+            "assistant_response": {
+                "role": "assistant", "content": llm_response,
+                "provider": self.llm.provider_name,
+            },
+            # Compatibility key for existing UI clients. New clients should
+            # consume assistant_response, which is provider-neutral.
             "qwen_response": {"role": "assistant", "content": llm_response},
             "recalled_memories": recalled_formatted,
             "audit_log": audit.to_dict() if audit is not None else None,
@@ -482,6 +593,7 @@ class MemoryAgentOrchestrator:
             # P0: surface degradation — the caller must be able to see that
             # results came from dummy embeddings or that recall failed.
             "embedding_provider": self.embedder.provider_status(),
+            "llm_provider": self.llm.provider_name,
             "recall_error": recall_error,
             "latency_ms": round((time.time() - t0) * 1000),
         }

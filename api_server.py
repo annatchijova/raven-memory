@@ -147,6 +147,7 @@ RAVEN_EMBEDDING_DIM = int(os.environ.get(
 ))
 RAVEN_EMBEDDING_MODEL = os.environ.get("RAVEN_EMBEDDING_MODEL", "text-embedding-v3")
 RAVEN_LLM_MODEL = os.environ.get("RAVEN_LLM_MODEL", "qwen-max")
+RAVEN_LLM_PROVIDER = os.environ.get("RAVEN_LLM_PROVIDER", "offline")
 
 
 @asynccontextmanager
@@ -154,8 +155,8 @@ async def lifespan(app: FastAPI):
     global engine, orchestrator
     logger.info(
         f"Starting raven-memory engine… "
-        f"(embeddings: {'local' if RAVEN_USE_LOCAL_EMBEDDINGS else 'qwen_api'}, "
-        f"dim={RAVEN_EMBEDDING_DIM})"
+        f"(embeddings: {'local' if RAVEN_USE_LOCAL_EMBEDDINGS else 'api'}, "
+        f"dim={RAVEN_EMBEDDING_DIM}, llm={RAVEN_LLM_PROVIDER})"
     )
     # RAVEN_DB_PATH lets deployments (and tests) place the SQLite file
     # explicitly — same variable the MCP server already honours.
@@ -168,6 +169,7 @@ async def lifespan(app: FastAPI):
         embedding_dim=RAVEN_EMBEDDING_DIM,
         embedding_model=RAVEN_EMBEDDING_MODEL,
         model=RAVEN_LLM_MODEL,
+        provider=RAVEN_LLM_PROVIDER,
     ))
     logger.info(f"Engine ready. Stats: {engine.get_stats()}")
     yield

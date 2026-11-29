@@ -76,6 +76,7 @@ _qwen_config = QwenConfig(
     api_key=resolve_dashscope_api_key(),
     use_local_embeddings=True,
     embedding_dim=_engine.embedding_dim,
+    provider=os.environ.get("RAVEN_LLM_PROVIDER", "offline"),
 )
 _embedder = EmbeddingProvider(_qwen_config)
 log.info("Embedding tier at startup: %s (API key %s)",

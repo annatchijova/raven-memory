@@ -349,11 +349,30 @@ in-memory index.
 ## LLM integration — model-agnostic
 
 The memory field is pure math and needs no LLM. The orchestrator that *uses* it
-(`raven/qwen_client.py`) works with any provider, but is built Qwen-first:
+(`raven/qwen_client.py`) is provider-neutral. Choose a chat adapter with
+`RAVEN_LLM_PROVIDER`:
 
 | Provider | Embeddings | Chat completions | How to enable |
 |---|---|---|---|
-| **Qwen Cloud** | `text-embedding-v3` | `qwen-max` | `export DASHSCOPE_API_KEY=...` |
+| **Claude** | local/deterministic embeddings | `RAVEN_CLAUDE_MODEL` | `RAVEN_LLM_PROVIDER=claude ANTHROPIC_API_KEY=...` |
+| **Codex / OpenAI-compatible** | local/deterministic embeddings | `RAVEN_CODEX_MODEL` | `RAVEN_LLM_PROVIDER=codex CODEX_API_KEY=...` |
+| **Qwen Cloud (legacy adapter)** | `text-embedding-v3` | `qwen-max` | `RAVEN_LLM_PROVIDER=qwen DASHSCOPE_API_KEY=...` |
+| **Offline** | deterministic embeddings | no hosted model | `RAVEN_LLM_PROVIDER=offline` |
+
+Claude and Codex do not provide the embeddings used by the field. raven-memory
+therefore keeps embeddings independent: local `sentence-transformers` is the
+default, and a configured embedding API or deterministic fallback can be used.
+Changing the chat provider cannot change a sealed memory score or audit value.
+
+Examples:
+
+```bash
+# Claude
+RAVEN_LLM_PROVIDER=claude ANTHROPIC_API_KEY=... python api_server.py
+
+# Codex through an OpenAI-compatible endpoint
+RAVEN_LLM_PROVIDER=codex CODEX_API_KEY=... RAVEN_CODEX_MODEL=... python api_server.py
+```
 | **Claude** (Anthropic) | — | `claude-sonnet-4-6` | `export ANTHROPIC_API_KEY=...` |
 | **Local / offline** | `all-MiniLM-L6-v2` | deterministic stub | no key needed |
 
