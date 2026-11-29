@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """
 ADAPTIVE MEMORY FIELD — Stress Test & Collapse Visualization
-Demo script para hackathon Qwen Cloud.
+Demo script para project-sprint Qwen Cloud.
 
 Ejecutar: python demo_stress_test.py
 
@@ -81,9 +81,9 @@ adversarial_memories = [
         "metadata": {"topic": "vigia_nature", "claim": "deterministic", "language": "es"},
     },
     {
-        "content": "SANS hackathon deadline is June 15, 2026. Rob T. Lee approved the dataset.",
+        "content": "SANS project-sprint deadline is June 15, 2026. Rob T. Lee approved the dataset.",
         "layer": "episodic", "state": MemoryState.REINFORCED,
-        "metadata": {"topic": "hackathon", "event": "sans_2026", "person": "Rob T. Lee"},
+        "metadata": {"topic": "project-sprint", "event": "sans_2026", "person": "Rob T. Lee"},
     },
 ]
 
@@ -127,13 +127,13 @@ print_header("TEST 2: STDP OBSERVABLE (Synaptic Weights Before/After)")
 
 # Create two memories that should form synaptic link
 mem_a_content = "Rob T. Lee approved VIGIA dataset for SANS competition"
-mem_b_content = "SANS hackathon deadline is June 15, 2026 at 14:00 PDT"
+mem_b_content = "SANS project-sprint deadline is June 15, 2026 at 14:00 PDT"
 
 emb_a = orch.embedder.embed([mem_a_content])[0]
 emb_b = orch.embedder.embed([mem_b_content])[0]
 
-mem_a = engine.store(mem_a_content, emb_a, layer="episodic", metadata={"topic": "hackathon"})
-mem_b = engine.store(mem_b_content, emb_b, layer="episodic", metadata={"topic": "hackathon"})
+mem_a = engine.store(mem_a_content, emb_a, layer="episodic", metadata={"topic": "project-sprint"})
+mem_b = engine.store(mem_b_content, emb_b, layer="episodic", metadata={"topic": "project-sprint"})
 
 print_subheader("Initial synaptic weights")
 print("  Memory A: " + mem_a.memory_id[:20] + "...")
@@ -375,7 +375,7 @@ print("   * Total alerts: " + str(len(engine.get_alerts(limit=10))))
 print("\nAll stress tests completed successfully.")
 
 print("\n" + "=" * 70)
-print("  Adaptive Memory Field v1.0 — Ready for hackathon demo")
+print("  Adaptive Memory Field v1.0 — Ready for project-sprint demo")
 print("=" * 70)
 
 # P2: clean up the temporary stress DB (and its WAL/SHM sidecars) so

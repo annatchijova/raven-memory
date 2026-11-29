@@ -308,7 +308,7 @@ class SpectralField:
 
         Limitation: degenerate subspaces (repeated singular values) can
         still produce rotated modes under different BLAS backends. For
-        the hackathon workload (non-pathological embeddings) this is
+        the project-sprint workload (non-pathological embeddings) this is
         practically irrelevant. A full Procrustes alignment is v3 scope.
         """
         normalized = modes.copy()

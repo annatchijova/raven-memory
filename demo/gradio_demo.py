@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-RAVEN-MEMORY — Hackathon Demo
+RAVEN-MEMORY — project-sprint Demo
 "The memory that collapses around truth."
 
 Tabs:
@@ -57,9 +57,9 @@ _SCENARIO = [
         "metadata": {"topic": "vigia_nature", "claim": "ml_hybrid"},
     },
     {
-        "content": "SANS hackathon deadline: June 15 2026. Rob T. Lee personally approved the VIGÍA dataset.",
+        "content": "SANS project-sprint deadline: June 15 2026. Rob T. Lee personally approved the VIGÍA dataset.",
         "layer": "episodic", "state": MemoryState.REINFORCED,
-        "metadata": {"topic": "hackathon", "event": "sans_2026", "person": "Rob Lee"},
+        "metadata": {"topic": "project-sprint", "event": "sans_2026", "person": "Rob Lee"},
     },
     {
         "content": "raven-memory uses KDTree neighbourhoods for local activation — not global top-k search.",
@@ -67,9 +67,9 @@ _SCENARIO = [
         "metadata": {"topic": "raven_arch", "claim": "kdtree_local"},
     },
     {
-        "content": "The Qwen Cloud hackathon track 1 (MemoryAgent) rewards novel memory architectures over fine-tuning.",
+        "content": "The Qwen Cloud project-sprint track 1 (MemoryAgent) rewards novel memory architectures over fine-tuning.",
         "layer": "episodic", "state": MemoryState.NEUTRAL,
-        "metadata": {"topic": "hackathon", "event": "qwen_cloud"},
+        "metadata": {"topic": "project-sprint", "event": "qwen_cloud"},
     },
 ]
 
@@ -441,7 +441,7 @@ with gr.Blocks(
     <div style='text-align:center; padding:24px 0 12px;'>
       <div style='font-size:2.2em; font-weight:900; letter-spacing:-0.02em;'>🦅 raven-memory</div>
       <div style='font-size:1.05em; color:#8b949e; margin-top:4px;'>
-        Adaptive Memory Field &nbsp;·&nbsp; Track 1: MemoryAgent &nbsp;·&nbsp; Qwen Cloud Hackathon
+        Adaptive Memory Field &nbsp;·&nbsp; Track 1: MemoryAgent &nbsp;·&nbsp; Qwen Cloud project-sprint
       </div>
       <div style='margin-top:10px; font-size:0.9em; color:#58a6ff; font-style:italic;'>
         "The agent doesn't <em>find</em> memories — it <em>resonates</em> with them."
@@ -549,7 +549,7 @@ with gr.Blocks(
     gr.HTML("""
     <div style='text-align:center; padding:16px 0 8px; font-size:12px; color:#6e7681;'>
       raven-memory v1.0 &nbsp;·&nbsp; Apache 2.0 &nbsp;·&nbsp;
-      VIGÍA AI Collective &nbsp;·&nbsp; Qwen Cloud Hackathon 2025
+      VIGÍA AI Collective &nbsp;·&nbsp; Qwen Cloud project-sprint 2025
     </div>
     """)
 

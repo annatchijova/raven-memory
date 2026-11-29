@@ -3,7 +3,7 @@
 """
 RAVEN-MEMORY v1.1
 Adaptive Memory Substrate for Agentic Systems
-Track 1: MemoryAgent — Qwen Cloud Hackathon
+Track 1: MemoryAgent — Qwen Cloud project-sprint
 
 Architecture:
 - KDTree + k-NN graph for neighbourhood activation

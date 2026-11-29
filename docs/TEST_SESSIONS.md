@@ -164,17 +164,17 @@ Objetivo: verificar que Qwen embeddings manejan bien textos en ambos idiomas.
 curl -s -X POST http://8.222.219.67:8012/memories \
   -H "Content-Type: application/json" \
   -d '{
-    "content": "The SANS hackathon deadline is June 15, 2026. Rob T. Lee approved the dataset.",
+    "content": "The SANS project-sprint deadline is June 15, 2026. Rob T. Lee approved the dataset.",
     "layer": "episodic",
     "state": "REINFORCED",
-    "metadata": {"topic": "hackathon", "language": "en"}
+    "metadata": {"topic": "project-sprint", "language": "en"}
   }' | python3 -m json.tool
 
 # 2. Recall en español sobre un tema en inglés
 curl -s -X POST http://8.222.219.67:8012/recall \
   -H "Content-Type: application/json" \
   -d '{
-    "query": "Cuándo es la fecha límite del hackathon de SANS?",
+    "query": "Cuándo es la fecha límite del project-sprint de SANS?",
     "top_k": 5,
     "hops": 2
   }' | python3 -m json.tool
@@ -183,7 +183,7 @@ curl -s -X POST http://8.222.219.67:8012/recall \
 curl -s -X POST http://8.222.219.67:8012/recall \
   -H "Content-Type: application/json" \
   -d '{
-    "query": "When is the SANS hackathon deadline?",
+    "query": "When is the SANS project-sprint deadline?",
     "top_k": 5,
     "hops": 2
   }' | python3 -m json.tool
@@ -207,15 +207,15 @@ curl -s -X POST http://8.222.219.67:8012/memories \
   -d '{
     "content": "Rob T. Lee aprobó el dataset de VIGÍA para la competencia de SANS.",
     "layer": "episodic",
-    "metadata": {"topic": "hackathon", "person": "Rob Lee"}
+    "metadata": {"topic": "project-sprint", "person": "Rob Lee"}
   }' | python3 -m json.tool
 
 curl -s -X POST http://8.222.219.67:8012/memories \
   -H "Content-Type: application/json" \
   -d '{
-    "content": "El deadline del hackathon SANS es el 15 de junio de 2026 a las 14:00 PDT.",
+    "content": "El deadline del project-sprint SANS es el 15 de junio de 2026 a las 14:00 PDT.",
     "layer": "episodic",
-    "metadata": {"topic": "hackathon", "event": "deadline"}
+    "metadata": {"topic": "project-sprint", "event": "deadline"}
   }' | python3 -m json.tool
 
 # 2. Query que debería activar ambas (turn 1)

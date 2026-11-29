@@ -125,4 +125,4 @@ Security & hardening release — 55-finding audit resolved. See
 
 ## 1.0.0
 
-Initial hackathon release (Qwen Cloud Hackathon, Track 1: MemoryAgent).
+Initial project-sprint release (Qwen Cloud project-sprint, Track 1: MemoryAgent).

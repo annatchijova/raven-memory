@@ -27,7 +27,7 @@ BANNER = """
 ╔══════════════════════════════════════════════════════════════╗
 ║          🦅  raven-memory v1.0 — One-Command Eval           ║
 ║   Adaptive Memory Field · Track 1: MemoryAgent              ║
-║   Qwen Cloud Hackathon · Apache 2.0                         ║
+║   Qwen Cloud project-sprint · Apache 2.0                         ║
 ╚══════════════════════════════════════════════════════════════╝
 """
 
