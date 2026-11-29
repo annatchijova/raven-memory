@@ -48,7 +48,7 @@ _AUDIT_COLS = (
     "cells_activated", "memories_retrieved", "total_candidates",
     "filtered_by_state", "filtered_by_estilometria", "filtered_by_inhibitory",
     "synaptic_activated", "returned_to_agent", "audit_hash", "prev_hash",
-    "qemb_sha256", "intervention",
+    "qemb_sha256", "intervention", "audit_payload_version",
 )
 _ALERT_COLS = (
     "alert_id", "timestamp", "memory_id", "detected_author",
@@ -160,7 +160,7 @@ def import_field(in_path: Path, db_path: Path) -> Dict:
 
     # Verify the imported chain and REPORT — never assert success blindly.
     entries = store.get_audit_trail(limit=100000)
-    report = verify_audit_chain(entries) if entries else {
+    report = verify_audit_chain(entries, complete=True) if entries else {
         "chain_intact": True, "hash_integrity": True, "issues": []}
 
     return {

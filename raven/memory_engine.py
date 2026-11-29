@@ -211,6 +211,8 @@ class AuditLog:
     qemb_sha256: Optional[str] = None
     # v4 — present only on "recall_intervention" rows (causal probes).
     intervention: Optional[Dict] = None
+    # v5: counters are included in the sealed payload for new rows.
+    audit_payload_version: int = 1
 
     def to_dict(self) -> Dict:
         return asdict(self)
@@ -225,6 +227,10 @@ class ForensicAlert:
     expected_author: str
     mismatch_score: float
     action_taken: str
+
+
+class MemoryIntegrityError(ValueError):
+    """A persisted memory no longer matches its sealed content hash."""
 
 
 # ============================================================
@@ -432,6 +438,8 @@ def compute_audit_hash(
     query_embedding=None,
     qemb_hash: Optional[str] = None,
     intervention: Optional[Dict] = None,
+    audit_payload_version: int = 1,
+    audit_counters: Optional[Dict] = None,
 ) -> str:
     """
     Canonical audit hash for the tamper-evident chain.
@@ -472,6 +480,9 @@ def compute_audit_hash(
     # to the pre-v4 scheme and every historical chain keeps verifying.
     if intervention is not None:
         payload_obj["intervention"] = intervention
+    if audit_payload_version >= 2:
+        payload_obj["audit_payload_version"] = audit_payload_version
+        payload_obj["counters"] = audit_counters or {}
     payload = json.dumps(
         payload_obj,
         sort_keys=True,
@@ -481,7 +492,7 @@ def compute_audit_hash(
     return hashlib.sha256((payload + prev_hash).encode("utf-8")).hexdigest()
 
 
-def verify_audit_chain(entries_desc: List[Dict]) -> Dict:
+def verify_audit_chain(entries_desc: List[Dict], complete: bool = False) -> Dict:
     """
     Verify both properties of the audit chain over rows ordered by id DESC:
       linkage   — entries[i].prev_hash == entries[i+1].audit_hash
@@ -496,6 +507,10 @@ def verify_audit_chain(entries_desc: List[Dict]) -> Dict:
     issues: List[Dict] = []
     chain_ok = True
     integrity_ok = True
+
+    if complete and entries_desc and entries_desc[-1].get("prev_hash") != "0" * 64:
+        chain_ok = False
+        issues.append({"type": "genesis_missing", "at_id": entries_desc[-1].get("id")})
 
     for i in range(len(entries_desc) - 1):
         if entries_desc[i]["prev_hash"] != entries_desc[i + 1]["audit_hash"]:
@@ -520,10 +535,21 @@ def verify_audit_chain(entries_desc: List[Dict]) -> Dict:
             # intervention", which reproduces the pre-v4 payload exactly.
             interv_stored = e.get("intervention")
             interv = json.loads(interv_stored) if interv_stored else None
+            payload_version = int(e.get("audit_payload_version") or 1)
+            counters = {
+                "total_candidates": e.get("total_candidates"),
+                "filtered_by_state": e.get("filtered_by_state"),
+                "filtered_by_estilometria": e.get("filtered_by_estilometria"),
+                "filtered_by_inhibitory": e.get("filtered_by_inhibitory"),
+                "synaptic_activated": e.get("synaptic_activated"),
+                "returned_to_agent": e.get("returned_to_agent"),
+            }
             recomputed = compute_audit_hash(
                 e["timestamp"], e["operation"], e["query_text"],
                 cells, results, e["prev_hash"], qemb, qemb_hash=qemb_hash,
                 intervention=interv,
+                audit_payload_version=payload_version,
+                audit_counters=counters,
             )
             if recomputed != e["audit_hash"]:
                 integrity_ok = False
@@ -699,7 +725,7 @@ class AuthorStyleProfile:
 # Pre-versioning v1.0/v1.1 databases report user_version=0; every migration
 # block is idempotent (IF NOT EXISTS / tolerated ALTER), so they upgrade in
 # place without a separate tool.
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 
 class MemoryStore:
@@ -837,6 +863,14 @@ class MemoryStore:
                 # payload byte-for-byte (see compute_audit_hash).
                 try:
                     conn.execute("ALTER TABLE audit_log ADD COLUMN intervention TEXT")
+                except sqlite3.OperationalError:
+                    pass
+
+            if version < 5:
+                # New rows seal the operational counters exposed by /audit.
+                # Historical rows remain v1 and keep their original hashes.
+                try:
+                    conn.execute("ALTER TABLE audit_log ADD COLUMN audit_payload_version INTEGER DEFAULT 1")
                 except sqlite3.OperationalError:
                     pass
 
@@ -1163,8 +1197,9 @@ class MemoryStore:
                 (timestamp, operation, query_text, query_embedding, cells_activated,
                  memories_retrieved, total_candidates, filtered_by_state,
                  filtered_by_estilometria, filtered_by_inhibitory, synaptic_activated,
-                 returned_to_agent, audit_hash, prev_hash, qemb_sha256, intervention)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                 returned_to_agent, audit_hash, prev_hash, qemb_sha256, intervention,
+                 audit_payload_version)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (
                     audit.timestamp, audit.operation, audit.query_text,
                     json.dumps(audit.query_embedding) if audit.query_embedding else None,
@@ -1176,6 +1211,7 @@ class MemoryStore:
                     audit.audit_hash, audit.prev_hash, audit.qemb_sha256,
                     json.dumps(audit.intervention, sort_keys=True, ensure_ascii=False,
                                separators=(",", ":")) if audit.intervention else None,
+                    audit.audit_payload_version,
                 ),
             )
             conn.commit()
@@ -1191,6 +1227,10 @@ class MemoryStore:
                 "SELECT * FROM audit_log ORDER BY id DESC LIMIT ?", (limit,)
             ).fetchall()
             return [dict(r) for r in rows]
+
+    def count_audit(self) -> int:
+        with self._connect() as conn:
+            return conn.execute("SELECT COUNT(*) FROM audit_log").fetchone()[0]
 
     # ---- FORENSIC ALERTS ----
 
@@ -1241,11 +1281,19 @@ class MemoryStore:
         except Exception:
             pass
 
+        content = row["content"]
+        content_hash = row["content_hash"]
+        actual_hash = hashlib.sha256(content.encode()).hexdigest()
+        if actual_hash != content_hash:
+            raise MemoryIntegrityError(
+                f"memory {row['memory_id']!r} content hash mismatch; refusing to serve it"
+            )
+
         return MemoryEntry(
             memory_id=row["memory_id"],
             layer=row["layer"],
-            content=row["content"],
-            content_hash=row["content_hash"],
+            content=content,
+            content_hash=content_hash,
             embedding=np.frombuffer(row["embedding"], dtype=np.float32).copy(),
             state=MemoryState[row["state"]],
             cell_id=row["cell_id"],
@@ -2305,6 +2353,9 @@ class AdaptiveMemoryEngine:
     def get_audit_trail(self, limit: int = 100) -> List[Dict]:
         return self._db.get_audit_trail(limit)
 
+    def count_audit(self) -> int:
+        return self._db.count_audit()
+
     def get_alerts(self, limit: int = 50) -> List[ForensicAlert]:
         return self._db.get_alerts(limit)
 
@@ -2368,6 +2419,15 @@ class AdaptiveMemoryEngine:
         audit_hash = compute_audit_hash(
             ts, operation, query_text, cells_sorted, mem_dicts, prev,
             qemb_hash=qemb_hash, intervention=intervention,
+            audit_payload_version=2,
+            audit_counters={
+                "total_candidates": total_cand,
+                "filtered_by_state": f_state,
+                "filtered_by_estilometria": f_est,
+                "filtered_by_inhibitory": f_inhib,
+                "synaptic_activated": synaptic_act,
+                "returned_to_agent": len(results),
+            },
         )
 
         return AuditLog(
@@ -2385,6 +2445,7 @@ class AdaptiveMemoryEngine:
             audit_hash=audit_hash,
             prev_hash=prev,
             intervention=intervention,
+            audit_payload_version=2,
         )
 
     @staticmethod

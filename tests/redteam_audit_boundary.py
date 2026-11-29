@@ -13,7 +13,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from raven.memory_engine import AdaptiveMemoryEngine, verify_audit_chain
+from raven.memory_engine import AdaptiveMemoryEngine, MemoryIntegrityError, verify_audit_chain
 
 
 def verified(engine):
@@ -48,23 +48,26 @@ with tempfile.TemporaryDirectory(prefix="raven-redteam-") as tmp:
             "UPDATE memories SET content='attacker text' WHERE memory_id=?",
             (memory.memory_id,),
         )
+    try:
+        AdaptiveMemoryEngine(db_path=path, embedding_dim=3)
+    except MemoryIntegrityError:
+        print("RT-01 fixed: altered content refused at load boundary")
+    else:
+        raise AssertionError("altered content must not be served")
+    with sqlite3.connect(path) as conn:
+        conn.execute("UPDATE memories SET content=? WHERE memory_id=?", ("legitimate fact", memory.memory_id))
     fresh = AdaptiveMemoryEngine(db_path=path, embedding_dim=3)
-    served = fresh.recall(vector, query_text="after edit")[0][0].memory
-    assert served.content == "attacker text"
-    assert served.content_hash != hashlib.sha256(served.content.encode()).hexdigest()
-    assert verified(fresh)["chain_intact"] and verified(fresh)["hash_integrity"]
-    print("RT-01: altered content served; stored hash mismatched; audit green")
 
     # RT-02: an uncovered audit counter can change while verification stays green.
     with sqlite3.connect(path) as conn:
         conn.execute("UPDATE audit_log SET returned_to_agent=999 WHERE id=2")
-    assert verified(fresh)["chain_intact"] and verified(fresh)["hash_integrity"]
-    print("RT-02: returned_to_agent=999; audit green")
+    assert not verified(fresh)["hash_integrity"]
+    print("RT-02 fixed: returned_to_agent edit detected")
 
     # RT-03: deleting the oldest rows leaves a valid-looking suffix.
     with sqlite3.connect(path) as conn:
         conn.execute("DELETE FROM audit_log WHERE id IN (1, 2)")
     rows = fresh.get_audit_trail(limit=1000)
-    assert [row["id"] for row in rows] == [4, 3]
-    assert verified(fresh)["chain_intact"] and verified(fresh)["hash_integrity"]
-    print("RT-03: oldest audit rows deleted; remaining suffix verifies green")
+    assert [row["id"] for row in rows] == [3]
+    assert not verify_audit_chain(rows, complete=True)["chain_intact"]
+    print("RT-03 fixed: deleted history reported as incomplete")

@@ -121,7 +121,7 @@ def raven_verify_chain(limit: int = 1000) -> dict:
     if not entries:
         return {"entries_verified": 0, "chain_intact": True,
                 "hash_integrity": True, "issues": []}
-    report = verify_audit_chain(entries)
+    report = verify_audit_chain(entries, complete=(len(entries) == _engine.count_audit()))
     return {"entries_verified": len(entries), **report}
 
 

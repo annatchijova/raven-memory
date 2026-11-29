@@ -630,17 +630,20 @@ async def get_audit(limit: int = 50):
     # (each carrying a memories_retrieved payload) into memory — a one-request DoS.
     limit = max(1, min(limit, 1000))
     entries = eng.get_audit_trail(limit=limit)
+    total = eng.count_audit()
     # P0: full cryptographic verification — linkage (prev_hash continuity)
     # AND per-row hash recomputation from stored columns. The old check only
     # verified linkage, so an attacker could edit a row's payload and the
     # chain still read "intact". Tamper-evidence is now real: every entry's
     # hash covers query, cells, and the retrieved memories' content_hash.
-    report = verify_audit_chain(entries)
+    report = verify_audit_chain(entries, complete=(len(entries) == total))
     return {
         "chain_intact": report["chain_intact"],
         "hash_integrity": report["hash_integrity"],
         "issues": report["issues"],
         "count": len(entries),
+        "total": total,
+        "complete": len(entries) == total,
         "entries": entries,
     }
 
